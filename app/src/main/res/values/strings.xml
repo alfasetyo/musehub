@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Jreng MuseHub</string>
+    <string name="dashboard_subtitle">Kelola 4+ akun Muse.ai dengan sesi terisolasi</string>
+    <string name="add_account">Tambah Akun</string>
+    <string name="open_account">Buka</string>
+    <string name="edit_account">Edit</string>
+    <string name="copy_email">Salin Email</string>
+    <string name="reset_session">Reset Sesi</string>
+    <string name="delete_account">Hapus</string>
+</resources>
