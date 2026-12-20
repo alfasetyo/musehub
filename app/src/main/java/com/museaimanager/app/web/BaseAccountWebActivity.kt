@@ -53,7 +53,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ensureProcessWebViewSuffix(fixedSlotIndex)
+        WebSlotLauncher.ensureProcessWebViewSuffix(fixedSlotIndex)
         super.onCreate(savedInstanceState)
 
         binding = ActivityAccountWebBinding.inflate(layoutInflater)
@@ -557,18 +557,6 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
         @JavascriptInterface
         fun reportTokenUsage(usage: String) {
             reportUsageDetail(usage, -1, "", -1)
-        }
-    }
-
-    companion object {
-        @Volatile
-        private var suffixConfigured = false
-
-        private fun ensureProcessWebViewSuffix(slotIndex: Int) {
-            if (!suffixConfigured) {
-                WebView.setDataDirectorySuffix(WebSlotLauncher.dataDirectorySuffixForSlot(slotIndex))
-                suffixConfigured = true
-            }
         }
     }
 }

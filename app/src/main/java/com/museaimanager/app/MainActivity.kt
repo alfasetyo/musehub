@@ -2,9 +2,12 @@ package com.museaimanager.app
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.widget.EditText
@@ -23,6 +26,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.museaimanager.app.data.AccountRepository
 import com.museaimanager.app.data.MuseAccount
+import com.museaimanager.app.data.TokenUsageReceiver
 import com.museaimanager.app.databinding.ActivityMainBinding
 import com.museaimanager.app.databinding.DialogEditAccountBinding
 import com.museaimanager.app.notif.MuseNotificationHelper
@@ -30,6 +34,7 @@ import com.museaimanager.app.ui.AccountAdapter
 import com.museaimanager.app.update.AppUpdater
 import com.museaimanager.app.update.UpdateCheckWorker
 import com.museaimanager.app.update.UpdateInfo
+import com.museaimanager.app.web.BaseTokenSyncService
 import com.museaimanager.app.web.WebSlotLauncher
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -40,6 +45,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repository: AccountRepository
     private lateinit var adapter: AccountAdapter
     private var isGridMode: Boolean = false
+
+    private val syncReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                TokenUsageReceiver.ACTION_UPDATE_TOKEN_USAGE -> {
+                    refreshList()
+                }
+                BaseTokenSyncService.ACTION_TOKEN_SYNC_DONE -> {
+                    val slot = intent.getIntExtra(TokenUsageReceiver.EXTRA_SLOT_INDEX, -1)
+                    val ok = intent.getBooleanExtra(BaseTokenSyncService.EXTRA_SYNC_SUCCESS, false)
+                    refreshList()
+                    val msg = if (ok) {
+                        "Token Akun $slot berhasil diperbarui!"
+                    } else {
+                        "Token Akun $slot belum terbaca. Pastikan akun sudah login."
+                    }
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -96,6 +122,24 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshList()
+        val filter = IntentFilter().apply {
+            addAction(TokenUsageReceiver.ACTION_UPDATE_TOKEN_USAGE)
+            addAction(BaseTokenSyncService.ACTION_TOKEN_SYNC_DONE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(syncReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(syncReceiver, filter)
+        }
+    }
+
+    override fun onPause() {
+        try {
+            unregisterReceiver(syncReceiver)
+        } catch (_: Exception) {
+        }
+        super.onPause()
     }
 
     private fun setupRecyclerView() {
@@ -145,18 +189,10 @@ class MainActivity : AppCompatActivity() {
     private fun reloadAccountToken(account: MuseAccount) {
         Toast.makeText(
             this,
-            "Membuka ${account.label} untuk menyinkronkan token...",
+            "Menyinkronkan token ${account.label} di latar belakang...",
             Toast.LENGTH_SHORT
         ).show()
-        repository.markOpened(account.slotIndex)
-        val allAccounts = repository.getAccounts()
-        val intent = WebSlotLauncher.createIntent(
-            context = this,
-            target = account,
-            allAccounts = allAccounts,
-            forceTokenSync = true
-        )
-        startActivity(intent)
+        startService(WebSlotLauncher.createSyncServiceIntent(this, account))
     }
 
     private fun showAccountDialog(existing: MuseAccount?) {

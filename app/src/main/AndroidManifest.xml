@@ -68,6 +68,13 @@
             android:launchMode="singleTask"
             android:process=":acc6" />
 
+        <service android:name=".web.Account1SyncService" android:exported="false" android:process=":acc1" />
+        <service android:name=".web.Account2SyncService" android:exported="false" android:process=":acc2" />
+        <service android:name=".web.Account3SyncService" android:exported="false" android:process=":acc3" />
+        <service android:name=".web.Account4SyncService" android:exported="false" android:process=":acc4" />
+        <service android:name=".web.Account5SyncService" android:exported="false" android:process=":acc5" />
+        <service android:name=".web.Account6SyncService" android:exported="false" android:process=":acc6" />
+
         <receiver
             android:name=".data.TokenUsageReceiver"
             android:exported="false">

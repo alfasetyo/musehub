@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.4",
+  "versionCode": 6,
+  "versionName": "1.0.5",
   "apkUrl": "https://raw.githubusercontent.com/alfasetyo/musehub/main/releases/JrengMuseHub.apk",
-  "notes": "Auto-baca sisa mingguan & token tambahan (dengan progress bar) dan perbaikan notifikasi agar pesan lama tidak muncul lagi."
+  "notes": "Sinkronisasi token otomatis secara headless di latar belakang saat tap Reload (↻) tanpa meninggalkan dashboard."
 }
