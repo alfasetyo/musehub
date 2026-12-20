@@ -26,7 +26,8 @@ object AppUpdater {
     private const val PREFS = "muse_updater_prefs"
     private const val KEY_MANIFEST_URL = "update_manifest_url"
     private const val KEY_LAST_NOTIFIED_CODE = "last_notified_version_code"
-    const val DEFAULT_MANIFEST_URL = "https://api.github.com/repos/alfasetyo/musehub/releases/latest"
+    private const val LEGACY_API_URL = "https://api.github.com/repos/alfasetyo/musehub/releases/latest"
+    const val DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/alfasetyo/musehub/main/version.json"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -34,7 +35,11 @@ object AppUpdater {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_MANIFEST_URL, "")
             .orEmpty()
-        return saved.ifBlank { DEFAULT_MANIFEST_URL }
+        return if (saved.isBlank() || saved == LEGACY_API_URL) {
+            DEFAULT_MANIFEST_URL
+        } else {
+            saved
+        }
     }
 
     fun setManifestUrl(context: Context, url: String) {

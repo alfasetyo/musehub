@@ -308,7 +308,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         Toast.makeText(
                             this,
-                            "Gagal memeriksa update. Pastikan koneksi internet aktif.",
+                            "Gagal memeriksa update: $err",
                             Toast.LENGTH_LONG
                         ).show()
                     }
