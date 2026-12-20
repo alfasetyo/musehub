@@ -1,6 +1,6 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "apkUrl": "https://github.com/alfasetyo/musehub/releases/latest/download/app-debug.apk",
-  "notes": "Rilis awal Jreng MuseHub"
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "apkUrl": "https://raw.githubusercontent.com/alfasetyo/musehub/main/releases/JrengMuseHub.apk",
+  "notes": "Tombol Buka mode Grid sejajar, dan notifikasi menampilkan cuplikan isi pesan asli dari Muse."
 }

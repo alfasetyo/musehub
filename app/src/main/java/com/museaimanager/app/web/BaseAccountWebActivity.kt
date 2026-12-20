@@ -262,25 +262,31 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 if (window.__museNotifHooked) return;
                 window.__museNotifHooked = true;
                 var lastSnippet = '';
+                var lastMutatedText = '';
 
                 function cleanSnippet(text) {
                     return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
                 }
 
                 function isUiChrome(el) {
-                    return !el || !!el.closest('nav, header, aside, footer, button, input, textarea, select, [role="navigation"]');
+                    return !el || !!el.closest('nav, header, aside, footer, button, input, textarea, select, script, style, [role="navigation"]');
                 }
 
                 function findLatestReplySnippet() {
                     var selectors = [
                         '[data-message-author-role="assistant"]',
                         '[data-role="assistant"]',
-                        'main [class*="assistant"]',
-                        'main [class*="prose"]',
-                        'main [class*="markdown"]',
-                        'main article',
-                        'main [class*="message"] p',
-                        'main p'
+                        '[class*="assistant"]',
+                        '[class*="prose"]',
+                        '[class*="markdown"]',
+                        'article',
+                        '[class*="message"]',
+                        '[class*="bubble"]',
+                        '[class*="chat"] p',
+                        'main p',
+                        'p',
+                        'div[dir="auto"]',
+                        'span[dir="auto"]'
                     ];
                     var pageTitle = cleanSnippet(document.title);
                     for (var i = 0; i < selectors.length; i++) {
@@ -290,19 +296,34 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                                 var node = nodes[j];
                                 if (isUiChrome(node)) continue;
                                 var txt = cleanSnippet(node.innerText || node.textContent);
-                                if (txt.length >= 10 && txt !== pageTitle) {
+                                if (txt.length >= 6 && txt !== pageTitle) {
                                     return txt;
                                 }
                             }
                         }
                     }
+                    if (lastMutatedText && lastMutatedText !== pageTitle) {
+                        return lastMutatedText;
+                    }
                     return '';
+                }
+
+                function notifyWithSnippet(fallbackTitle) {
+                    var snippet = findLatestReplySnippet();
+                    if (snippet && snippet !== lastSnippet && window.MuseNotifBridge) {
+                        lastSnippet = snippet;
+                        window.MuseNotifBridge.notify(fallbackTitle || 'Muse.ai', snippet);
+                        return true;
+                    }
+                    return false;
                 }
 
                 // 1. Bridge standard Web Notification API to WhatsApp-style Android notification
                 var NativeNotif = function(title, options) {
                     var body = (options && options.body) ? cleanSnippet(options.body) : '';
-                    if (!body || /^\(\d+\)/.test(body)) body = findLatestReplySnippet() || body;
+                    if (!body || /^\(\d+\)/.test(body)) {
+                        body = findLatestReplySnippet() || body;
+                    }
                     if (window.MuseNotifBridge && body) {
                         window.MuseNotifBridge.notify(String(title || 'Muse.ai'), body);
                     }
@@ -324,33 +345,40 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                             lastTitle = next;
                             if (/^\(\d+\)|unread|reply|balasan|complete|done/i.test(next) && window.MuseNotifBridge) {
                                 setTimeout(function() {
-                                    var snippet = findLatestReplySnippet();
-                                    if (snippet && snippet !== lastSnippet) {
-                                        lastSnippet = snippet;
-                                        window.MuseNotifBridge.notify('Muse.ai', snippet);
-                                    } else if (!snippet) {
-                                        window.MuseNotifBridge.notify('Muse.ai', 'Ada pesan baru dari Muse');
+                                    if (!notifyWithSnippet('Muse.ai')) {
+                                        setTimeout(function() {
+                                            if (!notifyWithSnippet('Muse.ai')) {
+                                                window.MuseNotifBridge.notify('Muse.ai', 'Ada pesan baru dari Muse');
+                                            }
+                                        }, 1000);
                                     }
-                                }, 600);
+                                }, 700);
                             }
                         }
                     }).observe(titleEl, { childList: true, characterData: true, subtree: true });
                 }
 
-                // 3. When tab is in background, watch for new reply messages in DOM
+                // 3. Track newest mutated text node & notify when tab is in background
                 var domTimer = null;
                 if (document.body) {
-                    new MutationObserver(function() {
+                    new MutationObserver(function(mutations) {
+                        var pageTitle = cleanSnippet(document.title);
+                        for (var m = mutations.length - 1; m >= 0; m--) {
+                            var target = mutations[m].target;
+                            var el = (target && target.nodeType === 1) ? target : (target ? target.parentElement : null);
+                            if (!el || isUiChrome(el)) continue;
+                            var txt = cleanSnippet(el.innerText || el.textContent);
+                            if (txt.length >= 6 && txt !== pageTitle) {
+                                lastMutatedText = txt;
+                                break;
+                            }
+                        }
                         if (!document.hidden) return;
                         clearTimeout(domTimer);
                         domTimer = setTimeout(function() {
-                            var snippet = findLatestReplySnippet();
-                            if (snippet && snippet !== lastSnippet && window.MuseNotifBridge) {
-                                lastSnippet = snippet;
-                                window.MuseNotifBridge.notify('Muse.ai', snippet);
-                            }
+                            notifyWithSnippet('Muse.ai');
                         }, 1200);
-                    }).observe(document.body, { childList: true, subtree: true });
+                    }).observe(document.body, { childList: true, characterData: true, subtree: true });
                 }
             })();
         """.trimIndent()
