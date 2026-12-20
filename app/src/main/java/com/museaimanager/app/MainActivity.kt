@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
             onEdit = { account -> showAccountDialog(existing = account) },
             onCopyEmail = { account -> copyText("Email ${account.label}", account.email) },
             onCopyApiKey = { account -> copyText("API Key ${account.label}", account.apiKey) },
+            onReloadToken = { account -> reloadAccountToken(account) },
             onTestNotif = { account -> sendTestNotification(account) },
             onResetSession = { account -> confirmResetSession(account) },
             onDelete = { account -> confirmDelete(account) }
@@ -138,6 +139,23 @@ class MainActivity : AppCompatActivity() {
         repository.markOpened(account.slotIndex)
         val allAccounts = repository.getAccounts()
         val intent = WebSlotLauncher.createIntent(this, account, allAccounts)
+        startActivity(intent)
+    }
+
+    private fun reloadAccountToken(account: MuseAccount) {
+        Toast.makeText(
+            this,
+            "Membuka ${account.label} untuk menyinkronkan token...",
+            Toast.LENGTH_SHORT
+        ).show()
+        repository.markOpened(account.slotIndex)
+        val allAccounts = repository.getAccounts()
+        val intent = WebSlotLauncher.createIntent(
+            context = this,
+            target = account,
+            allAccounts = allAccounts,
+            forceTokenSync = true
+        )
         startActivity(intent)
     }
 

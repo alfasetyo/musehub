@@ -20,6 +20,7 @@ class AccountAdapter(
     private val onEdit: (MuseAccount) -> Unit,
     private val onCopyEmail: (MuseAccount) -> Unit,
     private val onCopyApiKey: (MuseAccount) -> Unit,
+    private val onReloadToken: (MuseAccount) -> Unit,
     private val onTestNotif: (MuseAccount) -> Unit,
     private val onResetSession: (MuseAccount) -> Unit,
     private val onDelete: (MuseAccount) -> Unit
@@ -133,6 +134,7 @@ class AccountAdapter(
             binding.root.setOnClickListener { onOpen(account) }
             binding.btnEdit.setOnClickListener { onEdit(account) }
             binding.btnCopyEmail.setOnClickListener { onCopyEmail(account) }
+            binding.btnReloadToken.setOnClickListener { onReloadToken(account) }
             binding.btnMore.setOnClickListener { showMoreMenu(it, account, includeCopyEmail = false) }
         }
     }
@@ -155,6 +157,7 @@ class AccountAdapter(
             binding.btnOpen.setOnClickListener { onOpen(account) }
             binding.root.setOnClickListener { onOpen(account) }
             binding.btnEdit.setOnClickListener { onEdit(account) }
+            binding.btnReloadToken.setOnClickListener { onReloadToken(account) }
             binding.btnMore.setOnClickListener { showMoreMenu(it, account, includeCopyEmail = true) }
         }
     }

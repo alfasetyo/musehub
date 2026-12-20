@@ -12,12 +12,14 @@ object WebSlotLauncher {
     const val EXTRA_ACCOUNT = "extra_account"
     const val EXTRA_ALL_ACCOUNTS = "extra_all_accounts"
     const val EXTRA_CLEAR_SESSION = "extra_clear_session"
+    const val EXTRA_FORCE_TOKEN_SYNC = "extra_force_token_sync"
 
     fun createIntent(
         context: Context,
         target: MuseAccount,
         allAccounts: List<MuseAccount>,
-        clearSession: Boolean = false
+        clearSession: Boolean = false,
+        forceTokenSync: Boolean = false
     ): Intent {
         val activityClass = when (target.slotIndex) {
             1 -> Account1WebActivity::class.java
@@ -32,6 +34,7 @@ object WebSlotLauncher {
             putExtra(EXTRA_ACCOUNT, target)
             putExtra(EXTRA_ALL_ACCOUNTS, ArrayList(allAccounts))
             putExtra(EXTRA_CLEAR_SESSION, clearSession)
+            putExtra(EXTRA_FORCE_TOKEN_SYNC, forceTokenSync)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         }
     }

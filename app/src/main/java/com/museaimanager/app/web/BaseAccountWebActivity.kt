@@ -74,7 +74,10 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
         extractExtras(intent)
         setupToolbar()
         val newUrl = currentAccount?.startUrl
-        if (newUrl != null && newUrl != previousUrl && binding.webView.url.isNullOrBlank()) {
+        val forceSync = intent.getBooleanExtra(WebSlotLauncher.EXTRA_FORCE_TOKEN_SYNC, false)
+        if (forceSync) {
+            binding.webView.reload()
+        } else if (newUrl != null && newUrl != previousUrl && binding.webView.url.isNullOrBlank()) {
             binding.webView.loadUrl(newUrl)
         }
     }
@@ -270,22 +273,98 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                     return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
                 }
 
+                function reportUsageIfChanged(found) {
+                    var clean = String(found || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+                    if (!clean || clean === lastTokenUsage) return;
+                    lastTokenUsage = clean;
+                    if (window.MuseNotifBridge && window.MuseNotifBridge.reportTokenUsage) {
+                        window.MuseNotifBridge.reportTokenUsage(clean);
+                    }
+                }
+
+                function extractUsageFromText(txt) {
+                    if (!txt || txt.length > 140) return '';
+                    var p1 = /(\d[\d,\.]*\s*[kKmM]?\s*\/\s*\d[\d,\.]*\s*[kKmM]?(?:\s*(?:tokens?|credits?|kredit|kuota|usage))?)/i;
+                    var p2 = /((?:tokens?|credits?|kredit|kuota|usage|remaining|sisa|balance|saldo)\s*:?\s*\d[\d,\.]*\s*[kKmM]?(?:\s*\/\s*\d[\d,\.]*\s*[kKmM]?)?)/i;
+                    var p3 = /(\d[\d,\.]*\s*[kKmM]?\s*(?:tokens?|credits?|kredit|kuota|left|tersisa))/i;
+                    var hasKeyword = /(token|credit|kredit|kuota|usage|remaining|sisa|balance|saldo|limit|quota)/i.test(txt);
+                    if (hasKeyword) {
+                        var m1 = txt.match(p1);
+                        if (m1 && m1[1]) return m1[1];
+                    }
+                    var m2 = txt.match(p2);
+                    if (m2 && m2[1]) return m2[1];
+                    var m3 = txt.match(p3);
+                    if (m3 && m3[1]) return m3[1];
+                    return '';
+                }
+
                 function detectTokenUsage() {
-                    var candidates = document.querySelectorAll('aside, header, nav, [class*="usage"], [class*="token"], [class*="credit"], [class*="quota"], [class*="limit"], [class*="plan"], [class*="meter"]');
-                    var pattern = /(\d[\d,\.]*\s*[kKmM]?\s*(?:\/\s*\d[\d,\.]*\s*[kKmM]?)?\s*(?:tokens?|credits?|kredit|kuota|usage))|((?:tokens?|credits?|kredit|kuota|usage)\s*:?\s*\d[\d,\.]*\s*[kKmM]?(?:\s*\/\s*\d[\d,\.]*\s*[kKmM]?)?)/i;
-                    for (var i = 0; i < candidates.length; i++) {
-                        var txt = String(candidates[i].innerText || candidates[i].textContent || '').replace(/\s+/g, ' ').trim();
-                        if (!txt || txt.length > 160) continue;
-                        var m = txt.match(pattern);
-                        if (m && m[0]) {
-                            var found = m[0].trim();
-                            if (found !== lastTokenUsage && window.MuseNotifBridge && window.MuseNotifBridge.reportTokenUsage) {
-                                lastTokenUsage = found;
-                                window.MuseNotifBridge.reportTokenUsage(found);
-                            }
+                    var nodes = document.querySelectorAll('div, span, p, small, strong, li, a, button');
+                    for (var i = 0; i < nodes.length; i++) {
+                        var el = nodes[i];
+                        var txt = String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (txt.length < 3 || txt.length > 140) continue;
+                        var found = extractUsageFromText(txt);
+                        if (found) {
+                            reportUsageIfChanged(found);
                             return;
                         }
                     }
+                }
+
+                function extractUsageFromJsonObj(obj, depth) {
+                    if (!obj || typeof obj !== 'object' || depth > 4) return '';
+                    if (Array.isArray(obj)) {
+                        for (var i = 0; i < obj.length; i++) {
+                            var res = extractUsageFromJsonObj(obj[i], depth + 1);
+                            if (res) return res;
+                        }
+                        return '';
+                    }
+                    var rem = obj.remaining_tokens ?? obj.remainingTokens ?? obj.remaining_credits ?? obj.remainingCredits ?? obj.remaining ?? obj.balance ?? obj.credits ?? obj.tokens_left;
+                    var lim = obj.token_limit ?? obj.tokenLimit ?? obj.credit_limit ?? obj.creditLimit ?? obj.limit ?? obj.quota ?? obj.total_tokens ?? obj.totalTokens ?? obj.max_tokens;
+                    var used = obj.used_tokens ?? obj.usedTokens ?? obj.tokens_used ?? obj.token_usage ?? obj.usage;
+                    if (typeof rem === 'number' && typeof lim === 'number' && lim > 0) {
+                        return rem.toLocaleString() + ' / ' + lim.toLocaleString() + ' sisa';
+                    }
+                    if (typeof used === 'number' && typeof lim === 'number' && lim > 0) {
+                        return used.toLocaleString() + ' / ' + lim.toLocaleString();
+                    }
+                    if (typeof rem === 'number') {
+                        return rem.toLocaleString() + ' tersisa';
+                    }
+                    if (typeof used === 'number') {
+                        return used.toLocaleString() + ' terpakai';
+                    }
+                    var keys = Object.keys(obj);
+                    for (var k = 0; k < keys.length; k++) {
+                        var child = obj[keys[k]];
+                        if (child && typeof child === 'object') {
+                            var nested = extractUsageFromJsonObj(child, depth + 1);
+                            if (nested) return nested;
+                        }
+                    }
+                    return '';
+                }
+
+                if (window.fetch && !window.__museFetchHooked) {
+                    window.__museFetchHooked = true;
+                    var origFetch = window.fetch;
+                    window.fetch = function() {
+                        return origFetch.apply(this, arguments).then(function(resp) {
+                            try {
+                                var ct = resp.headers && resp.headers.get ? (resp.headers.get('content-type') || '') : '';
+                                if (ct.indexOf('application/json') !== -1) {
+                                    resp.clone().json().then(function(data) {
+                                        var found = extractUsageFromJsonObj(data, 0);
+                                        if (found) reportUsageIfChanged(found);
+                                    }).catch(function() {});
+                                }
+                            } catch (e) {}
+                            return resp;
+                        });
+                    };
                 }
 
                 function isUiChrome(el) {
