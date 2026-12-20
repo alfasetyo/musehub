@@ -302,11 +302,15 @@ class MainActivity : AppCompatActivity() {
                     if (err.contains("HTTP 404")) {
                         Toast.makeText(
                             this,
-                            "Belum ada rilis di GitHub (v$currentVersion).",
+                            "Aplikasi sudah versi terbaru (v$currentVersion).",
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
-                        Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            this,
+                            "Gagal memeriksa update. Pastikan koneksi internet aktif.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
                 info != null -> showUpdateAvailableDialog(info)
@@ -327,11 +331,11 @@ class MainActivity : AppCompatActivity() {
 
         val currentVersion = AppUpdater.getCurrentVersionName(this)
         val infoText = TextView(this).apply {
-            text = "Versi terpasang: v$currentVersion\nMasukkan URL GitHub Releases API atau version.json untuk cek & pasang update langsung dari HP:"
+            text = "Versi terpasang: v$currentVersion\nAlamat server update:"
             textSize = 13f
         }
         val inputUrl = EditText(this).apply {
-            hint = "https://api.github.com/repos/user/repo/releases/latest"
+            hint = "Masukkan URL server update"
             setText(AppUpdater.getManifestUrl(this@MainActivity))
         }
         container.addView(infoText)
