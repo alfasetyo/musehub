@@ -55,11 +55,12 @@ class MainActivity : AppCompatActivity() {
                 BaseTokenSyncService.ACTION_TOKEN_SYNC_DONE -> {
                     val slot = intent.getIntExtra(TokenUsageReceiver.EXTRA_SLOT_INDEX, -1)
                     val ok = intent.getBooleanExtra(BaseTokenSyncService.EXTRA_SYNC_SUCCESS, false)
+                    val stage = intent.getStringExtra(BaseTokenSyncService.EXTRA_SYNC_STAGE).orEmpty()
                     refreshList()
                     val msg = if (ok) {
                         "Token Akun $slot berhasil diperbarui!"
                     } else {
-                        "Token Akun $slot belum terbaca. Pastikan akun sudah login."
+                        "Token Akun $slot belum terbaca ($stage)."
                     }
                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                 }

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
@@ -25,9 +26,11 @@ abstract class BaseTokenSyncService : Service() {
     private var webView: WebView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var finished = false
+    @Volatile
+    private var lastStage: String = "init"
 
     private val timeoutRunnable = Runnable {
-        finishSync(success = false)
+        finishSync(success = false, stage = lastStage)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -39,8 +42,9 @@ abstract class BaseTokenSyncService : Service() {
             ?: MuseAccount(slotIndex = fixedSlotIndex, label = "Akun $fixedSlotIndex")
 
         finished = false
+        lastStage = "loading"
         mainHandler.removeCallbacks(timeoutRunnable)
-        mainHandler.postDelayed(timeoutRunnable, 18_000L)
+        mainHandler.postDelayed(timeoutRunnable, 20_000L)
 
         startHeadlessWebView(account)
         return START_NOT_STICKY
@@ -52,12 +56,13 @@ abstract class BaseTokenSyncService : Service() {
         val wv = WebView(applicationContext)
         webView = wv
 
-        // Give off-screen WebView realistic phone dimensions so mobile menu & sheets render properly
         wv.measure(
-            android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY)
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         wv.layout(0, 0, 1080, 1920)
+        wv.onResume()
+        wv.resumeTimers()
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
@@ -75,6 +80,7 @@ abstract class BaseTokenSyncService : Service() {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                lastStage = "page_loaded"
                 injectHeadlessScraper(view)
             }
         }
@@ -88,9 +94,15 @@ abstract class BaseTokenSyncService : Service() {
                 if (window.__museHeadlessSyncStarted) return;
                 window.__museHeadlessSyncStarted = true;
 
+                function setStage(s) {
+                    if (window.MuseSyncBridge && window.MuseSyncBridge.onStage) {
+                        window.MuseSyncBridge.onStage(s);
+                    }
+                }
+
                 function getPageText() {
                     if (!document.body) return '';
-                    return String(document.body.innerText || document.body.textContent || '').replace(/\s+/g, ' ');
+                    return String(document.body.textContent || document.body.innerText || '').replace(/\s+/g, ' ');
                 }
 
                 function parseUsage() {
@@ -126,6 +138,15 @@ abstract class BaseTokenSyncService : Service() {
                     return null;
                 }
 
+                function triggerClick(el) {
+                    if (!el) return;
+                    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                    if (typeof el.click === 'function') el.click();
+                }
+
                 function clickDeepestByText(regex) {
                     var all = document.querySelectorAll('span, div, p, a, button, [role="button"], [role="menuitem"]');
                     var best = null;
@@ -133,36 +154,46 @@ abstract class BaseTokenSyncService : Service() {
                         var el = all[i];
                         var directText = String(el.textContent || '').replace(/\s+/g, ' ').trim();
                         if (!directText || directText.length > 30 || !regex.test(directText)) continue;
-                        // Prefer deepest leaf/near-leaf node
                         if (!best || el.children.length <= best.children.length) {
                             best = el;
                         }
                     }
                     if (!best) return false;
                     var clickable = best.closest('button, a, [role="button"], [role="menuitem"]') || best;
-                    clickable.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-                    clickable.click();
+                    triggerClick(clickable);
                     return true;
                 }
 
-                function findMenuButton() {
-                    var byLabel = document.querySelector('button[aria-label*="menu" i], button[aria-label*="Menu" i], [role="button"][aria-label*="menu" i]');
-                    if (byLabel) return byLabel;
+                function findMenuCandidates() {
+                    var list = [];
+                    var byLabel = document.querySelectorAll('button[aria-label*="menu" i], button[aria-label*="sidebar" i], button[aria-label*="nav" i], [role="button"][aria-label*="menu" i]');
+                    for (var i = 0; i < byLabel.length; i++) list.push(byLabel[i]);
+
                     var btns = document.querySelectorAll('button, [role="button"]');
-                    for (var i = 0; i < btns.length; i++) {
-                        var r = btns[i].getBoundingClientRect();
-                        if (r.width > 0 && r.height > 0 && r.top < 140 && r.left < 120) {
-                            return btns[i];
+                    for (var j = 0; j < btns.length; j++) {
+                        var b = btns[j];
+                        if (list.indexOf(b) !== -1) continue;
+                        var txt = String(b.textContent || '').trim();
+                        var svg = b.querySelector('svg');
+                        if (svg && txt.length === 0) {
+                            var shapes = svg.querySelectorAll('path, line, rect').length;
+                            if (shapes >= 2 && shapes <= 4) list.push(b);
                         }
                     }
-                    return btns.length > 0 ? btns[0] : null;
+                    for (var k = 0; k < btns.length; k++) {
+                        if (list.indexOf(btns[k]) === -1) list.push(btns[k]);
+                    }
+                    return list;
                 }
 
                 var step = 0;
+                var menuIdx = 0;
+                var waitTicks = 0;
                 var timer = setInterval(function() {
                     var parsed = parseUsage();
                     if (parsed) {
                         clearInterval(timer);
+                        setStage('done');
                         if (window.MuseSyncBridge) {
                             window.MuseSyncBridge.onUsageSynced(
                                 parsed.extraTokenText,
@@ -174,20 +205,43 @@ abstract class BaseTokenSyncService : Service() {
                         return;
                     }
 
+                    // If Pengaturan/Settings is already visible, jump straight to clicking it
+                    if (step < 2 && clickDeepestByText(/^(Pengaturan|Settings)$/i)) {
+                        setStage('clicked_settings');
+                        step = 2;
+                        waitTicks = 0;
+                        return;
+                    }
+                    // If Umum/General is already visible, jump straight to clicking it
+                    if (clickDeepestByText(/^(Umum|General)$/i)) {
+                        setStage('clicked_general');
+                        step = 3;
+                        waitTicks = 0;
+                        return;
+                    }
+
                     if (step === 0) {
-                        var menuBtn = findMenuButton();
-                        if (menuBtn) {
-                            menuBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-                            menuBtn.click();
+                        var candidates = findMenuCandidates();
+                        if (candidates.length > 0) {
+                            var btn = candidates[menuIdx % candidates.length];
+                            menuIdx++;
+                            setStage('clicked_menu_' + menuIdx);
+                            triggerClick(btn);
                             step = 1;
+                            waitTicks = 0;
+                        } else {
+                            setStage('no_menu_btn');
                         }
                     } else if (step === 1) {
-                        if (clickDeepestByText(/^(Pengaturan|Settings)$/i)) {
-                            step = 2;
+                        waitTicks++;
+                        if (waitTicks >= 3) {
+                            // Menu didn't open Settings; try next candidate button
+                            step = 0;
                         }
                     } else if (step === 2) {
-                        if (clickDeepestByText(/^(Umum|General)$/i)) {
-                            step = 3;
+                        waitTicks++;
+                        if (waitTicks >= 4) {
+                            step = 1;
                         }
                     }
                 }, 450);
@@ -196,7 +250,7 @@ abstract class BaseTokenSyncService : Service() {
         view?.evaluateJavascript(js, null)
     }
 
-    private fun finishSync(success: Boolean) {
+    private fun finishSync(success: Boolean, stage: String) {
         if (finished) return
         finished = true
         mainHandler.removeCallbacks(timeoutRunnable)
@@ -205,6 +259,7 @@ abstract class BaseTokenSyncService : Service() {
             setPackage(packageName)
             putExtra(TokenUsageReceiver.EXTRA_SLOT_INDEX, fixedSlotIndex)
             putExtra(EXTRA_SYNC_SUCCESS, success)
+            putExtra(EXTRA_SYNC_STAGE, stage)
         }
         sendBroadcast(doneIntent)
 
@@ -224,6 +279,11 @@ abstract class BaseTokenSyncService : Service() {
 
     inner class SyncBridge {
         @JavascriptInterface
+        fun onStage(stage: String) {
+            lastStage = stage
+        }
+
+        @JavascriptInterface
         fun onUsageSynced(
             tokenUsage: String,
             weeklyRemainingPercent: Int,
@@ -239,13 +299,14 @@ abstract class BaseTokenSyncService : Service() {
                 putExtra(TokenUsageReceiver.EXTRA_EXTRA_REMAINING_PERCENT, extraRemainingPercent)
             }
             sendBroadcast(broadcastIntent)
-            finishSync(success = true)
+            finishSync(success = true, stage = "done")
         }
     }
 
     companion object {
         const val ACTION_TOKEN_SYNC_DONE = "com.museaimanager.app.ACTION_TOKEN_SYNC_DONE"
         const val EXTRA_SYNC_SUCCESS = "extra_sync_success"
+        const val EXTRA_SYNC_STAGE = "extra_sync_stage"
     }
 }
 
