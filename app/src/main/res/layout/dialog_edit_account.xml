@@ -52,6 +52,19 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:hint="Token Usage (otomatis terbaca saat dibuka / isi manual)">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etTokenUsage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="text" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:hint="API Key Muse.ai (opsional, tersimpan terenkripsi)">
 
             <com.google.android.material.textfield.TextInputEditText

@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
+  "versionCode": 3,
+  "versionName": "1.0.2",
   "apkUrl": "https://raw.githubusercontent.com/alfasetyo/musehub/main/releases/JrengMuseHub.apk",
-  "notes": "Tombol Buka mode Grid sejajar, dan notifikasi menampilkan cuplikan isi pesan asli dari Muse."
+  "notes": "Menambahkan info Token Usage untuk masing-masing akun di tampilan awal (mode Baris & Grid)."
 }

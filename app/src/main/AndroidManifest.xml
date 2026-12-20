@@ -68,6 +68,14 @@
             android:launchMode="singleTask"
             android:process=":acc6" />
 
+        <receiver
+            android:name=".data.TokenUsageReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.museaimanager.app.ACTION_UPDATE_TOKEN_USAGE" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

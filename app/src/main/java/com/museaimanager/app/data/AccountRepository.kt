@@ -95,6 +95,20 @@ class AccountRepository(context: Context) {
         }
     }
 
+    fun updateTokenUsage(slotIndex: Int, tokenUsage: String) {
+        val cleaned = tokenUsage.trim()
+        if (cleaned.isBlank()) return
+        val current = getAccounts().toMutableList()
+        val idx = current.indexOfFirst { it.slotIndex == slotIndex }
+        if (idx >= 0) {
+            current[idx] = current[idx].copy(
+                tokenUsage = cleaned,
+                tokenUpdatedAt = System.currentTimeMillis()
+            )
+            saveAccounts(current)
+        }
+    }
+
     private fun saveAccounts(accounts: List<MuseAccount>) {
         val arr = JSONArray()
         accounts.forEach { arr.put(it.toJson()) }

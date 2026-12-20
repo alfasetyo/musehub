@@ -15,7 +15,9 @@ data class MuseAccount(
     val apiKey: String = "",
     val startUrl: String = DEFAULT_MUSE_URL,
     val accentColorHex: String = DEFAULT_COLORS[(slotIndex - 1).coerceIn(0, DEFAULT_COLORS.lastIndex)],
-    val lastOpenedAt: Long = 0L
+    val lastOpenedAt: Long = 0L,
+    val tokenUsage: String = "",
+    val tokenUpdatedAt: Long = 0L
 ) : Serializable {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -27,6 +29,8 @@ data class MuseAccount(
         put("startUrl", startUrl)
         put("accentColorHex", accentColorHex)
         put("lastOpenedAt", lastOpenedAt)
+        put("tokenUsage", tokenUsage)
+        put("tokenUpdatedAt", tokenUpdatedAt)
     }
 
     companion object {
@@ -55,7 +59,9 @@ data class MuseAccount(
                     "accentColorHex",
                     DEFAULT_COLORS[(slot - 1).coerceIn(0, DEFAULT_COLORS.lastIndex)]
                 ),
-                lastOpenedAt = obj.optLong("lastOpenedAt", 0L)
+                lastOpenedAt = obj.optLong("lastOpenedAt", 0L),
+                tokenUsage = obj.optString("tokenUsage", ""),
+                tokenUpdatedAt = obj.optLong("tokenUpdatedAt", 0L)
             )
         }
     }

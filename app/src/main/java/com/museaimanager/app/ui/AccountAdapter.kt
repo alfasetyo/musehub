@@ -116,6 +116,12 @@ class AccountAdapter(
                 binding.tvNotes.visibility = View.GONE
             }
 
+            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
+                "Token Usage: ${account.tokenUsage}"
+            } else {
+                "Token Usage: buka akun untuk sinkron"
+            }
+
             binding.tvLastOpened.text = if (account.lastOpenedAt > 0L) {
                 "Terakhir dibuka: ${dateFormat.format(Date(account.lastOpenedAt))}"
             } else {
@@ -140,6 +146,11 @@ class AccountAdapter(
             binding.tvLabel.text = account.label
             binding.tvEmail.text = account.email.ifBlank { "Slot #${account.slotIndex}" }
             binding.tvNotes.text = account.notes.ifBlank { "Sesi terisolasi siap" }
+            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
+                "Usage: ${account.tokenUsage}"
+            } else {
+                "Usage: -"
+            }
 
             binding.btnOpen.setOnClickListener { onOpen(account) }
             binding.root.setOnClickListener { onOpen(account) }

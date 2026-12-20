@@ -24,6 +24,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.museaimanager.app.MainActivity
 import com.museaimanager.app.data.MuseAccount
+import com.museaimanager.app.data.TokenUsageReceiver
 import com.museaimanager.app.databinding.ActivityAccountWebBinding
 import com.museaimanager.app.notif.MuseNotificationHelper
 
@@ -263,9 +264,28 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 window.__museNotifHooked = true;
                 var lastSnippet = '';
                 var lastMutatedText = '';
+                var lastTokenUsage = '';
 
                 function cleanSnippet(text) {
                     return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+                }
+
+                function detectTokenUsage() {
+                    var candidates = document.querySelectorAll('aside, header, nav, [class*="usage"], [class*="token"], [class*="credit"], [class*="quota"], [class*="limit"], [class*="plan"], [class*="meter"]');
+                    var pattern = /(\d[\d,\.]*\s*[kKmM]?\s*(?:\/\s*\d[\d,\.]*\s*[kKmM]?)?\s*(?:tokens?|credits?|kredit|kuota|usage))|((?:tokens?|credits?|kredit|kuota|usage)\s*:?\s*\d[\d,\.]*\s*[kKmM]?(?:\s*\/\s*\d[\d,\.]*\s*[kKmM]?)?)/i;
+                    for (var i = 0; i < candidates.length; i++) {
+                        var txt = String(candidates[i].innerText || candidates[i].textContent || '').replace(/\s+/g, ' ').trim();
+                        if (!txt || txt.length > 160) continue;
+                        var m = txt.match(pattern);
+                        if (m && m[0]) {
+                            var found = m[0].trim();
+                            if (found !== lastTokenUsage && window.MuseNotifBridge && window.MuseNotifBridge.reportTokenUsage) {
+                                lastTokenUsage = found;
+                                window.MuseNotifBridge.reportTokenUsage(found);
+                            }
+                            return;
+                        }
+                    }
                 }
 
                 function isUiChrome(el) {
@@ -359,6 +379,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 }
 
                 // 3. Track newest mutated text node & notify when tab is in background
+                setTimeout(detectTokenUsage, 1800);
                 var domTimer = null;
                 if (document.body) {
                     new MutationObserver(function(mutations) {
@@ -373,6 +394,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                                 break;
                             }
                         }
+                        detectTokenUsage();
                         if (!document.hidden) return;
                         clearTimeout(domTimer);
                         domTimer = setTimeout(function() {
@@ -396,6 +418,18 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 title = title,
                 body = body
             )
+        }
+
+        @JavascriptInterface
+        fun reportTokenUsage(usage: String) {
+            val cleaned = usage.trim().take(60)
+            if (cleaned.isBlank()) return
+            val broadcastIntent = Intent(TokenUsageReceiver.ACTION_UPDATE_TOKEN_USAGE).apply {
+                setPackage(packageName)
+                putExtra(TokenUsageReceiver.EXTRA_SLOT_INDEX, fixedSlotIndex)
+                putExtra(TokenUsageReceiver.EXTRA_TOKEN_USAGE, cleaned)
+            }
+            sendBroadcast(broadcastIntent)
         }
     }
 

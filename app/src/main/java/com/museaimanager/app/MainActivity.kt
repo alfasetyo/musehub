@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
             dialogBinding.etLabel.setText(existing.label)
             dialogBinding.etEmail.setText(existing.email)
             dialogBinding.etNotes.setText(existing.notes)
+            dialogBinding.etTokenUsage.setText(existing.tokenUsage)
             dialogBinding.etApiKey.setText(existing.apiKey)
             dialogBinding.etStartUrl.setText(existing.startUrl)
         } else {
@@ -161,6 +162,7 @@ class MainActivity : AppCompatActivity() {
                 val label = dialogBinding.etLabel.text?.toString()?.trim().orEmpty()
                 val email = dialogBinding.etEmail.text?.toString()?.trim().orEmpty()
                 val notes = dialogBinding.etNotes.text?.toString()?.trim().orEmpty()
+                val tokenUsage = dialogBinding.etTokenUsage.text?.toString()?.trim().orEmpty()
                 val apiKey = dialogBinding.etApiKey.text?.toString()?.trim().orEmpty()
                 val startUrl = dialogBinding.etStartUrl.text?.toString()?.trim().orEmpty()
                     .ifBlank { MuseAccount.DEFAULT_MUSE_URL }
@@ -173,6 +175,8 @@ class MainActivity : AppCompatActivity() {
                             "Maksimal ${MuseAccount.MAX_SLOTS} slot akun tercapai.",
                             Toast.LENGTH_SHORT
                         ).show()
+                    } else if (tokenUsage.isNotBlank()) {
+                        repository.updateTokenUsage(added.slotIndex, tokenUsage)
                     }
                 } else {
                     repository.saveAccount(
@@ -180,6 +184,7 @@ class MainActivity : AppCompatActivity() {
                             label = label.ifBlank { existing.label },
                             email = email,
                             notes = notes,
+                            tokenUsage = tokenUsage,
                             apiKey = apiKey,
                             startUrl = startUrl
                         )
