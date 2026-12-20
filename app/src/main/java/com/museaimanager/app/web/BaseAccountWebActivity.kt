@@ -264,23 +264,36 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 var lastSnippet = '';
 
                 function cleanSnippet(text) {
-                    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+                    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+                }
+
+                function isUiChrome(el) {
+                    return !el || !!el.closest('nav, header, aside, footer, button, input, textarea, select, [role="navigation"]');
                 }
 
                 function findLatestReplySnippet() {
                     var selectors = [
                         '[data-message-author-role="assistant"]',
-                        '[class*="assistant"]',
-                        '[class*="reply"]',
-                        '[class*="response"]',
-                        '[class*="message"]'
+                        '[data-role="assistant"]',
+                        'main [class*="assistant"]',
+                        'main [class*="prose"]',
+                        'main [class*="markdown"]',
+                        'main article',
+                        'main [class*="message"] p',
+                        'main p'
                     ];
+                    var pageTitle = cleanSnippet(document.title);
                     for (var i = 0; i < selectors.length; i++) {
                         var nodes = document.querySelectorAll(selectors[i]);
                         if (nodes && nodes.length > 0) {
-                            var lastNode = nodes[nodes.length - 1];
-                            var txt = cleanSnippet(lastNode.innerText || lastNode.textContent);
-                            if (txt.length >= 4) return txt;
+                            for (var j = nodes.length - 1; j >= 0; j--) {
+                                var node = nodes[j];
+                                if (isUiChrome(node)) continue;
+                                var txt = cleanSnippet(node.innerText || node.textContent);
+                                if (txt.length >= 10 && txt !== pageTitle) {
+                                    return txt;
+                                }
+                            }
                         }
                     }
                     return '';
@@ -289,8 +302,8 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 // 1. Bridge standard Web Notification API to WhatsApp-style Android notification
                 var NativeNotif = function(title, options) {
                     var body = (options && options.body) ? cleanSnippet(options.body) : '';
-                    if (!body) body = findLatestReplySnippet();
-                    if (window.MuseNotifBridge) {
+                    if (!body || /^\(\d+\)/.test(body)) body = findLatestReplySnippet() || body;
+                    if (window.MuseNotifBridge && body) {
                         window.MuseNotifBridge.notify(String(title || 'Muse.ai'), body);
                     }
                 };
@@ -310,8 +323,15 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                         if (next !== lastTitle) {
                             lastTitle = next;
                             if (/^\(\d+\)|unread|reply|balasan|complete|done/i.test(next) && window.MuseNotifBridge) {
-                                var snippet = findLatestReplySnippet() || cleanSnippet(next);
-                                window.MuseNotifBridge.notify('Muse.ai', snippet);
+                                setTimeout(function() {
+                                    var snippet = findLatestReplySnippet();
+                                    if (snippet && snippet !== lastSnippet) {
+                                        lastSnippet = snippet;
+                                        window.MuseNotifBridge.notify('Muse.ai', snippet);
+                                    } else if (!snippet) {
+                                        window.MuseNotifBridge.notify('Muse.ai', 'Ada pesan baru dari Muse');
+                                    }
+                                }, 600);
                             }
                         }
                     }).observe(titleEl, { childList: true, characterData: true, subtree: true });
