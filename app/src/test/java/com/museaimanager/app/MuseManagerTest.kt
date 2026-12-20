@@ -7,20 +7,25 @@ import org.junit.Test
 class MuseManagerTest {
 
     @Test
-    fun museAccount_serializesAndRestoresTokenUsage() {
+    fun museAccount_serializesAndRestoresUsageFields() {
         val original = MuseAccount(
-            slotIndex = 2,
-            label = "Dreamstime",
-            email = "alias@example.com",
-            notes = "Management Dreamstime",
-            tokenUsage = "1,250 / 5,000 sisa",
-            tokenUpdatedAt = 1700000000000L
+            slotIndex = 1,
+            label = "Motion",
+            email = "setyoalfa1",
+            notes = "Create motion Videos Fb",
+            tokenUsage = "sisa 2 M token",
+            tokenUpdatedAt = 1700000000000L,
+            weeklyRemainingPercent = 88,
+            weeklyResetInfo = "26 Des",
+            extraTokenRemainingPercent = 100
         )
 
         val restored = MuseAccount.fromJson(original.toJson())
-        assertEquals(2, restored.slotIndex)
-        assertEquals("Dreamstime", restored.label)
-        assertEquals("1,250 / 5,000 sisa", restored.tokenUsage)
-        assertEquals(1700000000000L, restored.tokenUpdatedAt)
+        assertEquals(1, restored.slotIndex)
+        assertEquals("Motion", restored.label)
+        assertEquals("sisa 2 M token", restored.tokenUsage)
+        assertEquals(88, restored.weeklyRemainingPercent)
+        assertEquals("26 Des", restored.weeklyResetInfo)
+        assertEquals(100, restored.extraTokenRemainingPercent)
     }
 }

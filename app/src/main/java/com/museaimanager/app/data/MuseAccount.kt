@@ -17,7 +17,10 @@ data class MuseAccount(
     val accentColorHex: String = DEFAULT_COLORS[(slotIndex - 1).coerceIn(0, DEFAULT_COLORS.lastIndex)],
     val lastOpenedAt: Long = 0L,
     val tokenUsage: String = "",
-    val tokenUpdatedAt: Long = 0L
+    val tokenUpdatedAt: Long = 0L,
+    val weeklyRemainingPercent: Int = -1,
+    val weeklyResetInfo: String = "",
+    val extraTokenRemainingPercent: Int = -1
 ) : Serializable {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -31,6 +34,9 @@ data class MuseAccount(
         put("lastOpenedAt", lastOpenedAt)
         put("tokenUsage", tokenUsage)
         put("tokenUpdatedAt", tokenUpdatedAt)
+        put("weeklyRemainingPercent", weeklyRemainingPercent)
+        put("weeklyResetInfo", weeklyResetInfo)
+        put("extraTokenRemainingPercent", extraTokenRemainingPercent)
     }
 
     companion object {
@@ -61,7 +67,10 @@ data class MuseAccount(
                 ),
                 lastOpenedAt = obj.optLong("lastOpenedAt", 0L),
                 tokenUsage = obj.optString("tokenUsage", ""),
-                tokenUpdatedAt = obj.optLong("tokenUpdatedAt", 0L)
+                tokenUpdatedAt = obj.optLong("tokenUpdatedAt", 0L),
+                weeklyRemainingPercent = obj.optInt("weeklyRemainingPercent", -1),
+                weeklyResetInfo = obj.optString("weeklyResetInfo", ""),
+                extraTokenRemainingPercent = obj.optInt("extraTokenRemainingPercent", -1)
             )
         }
     }

@@ -117,10 +117,24 @@ class AccountAdapter(
                 binding.tvNotes.visibility = View.GONE
             }
 
-            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
-                "Token Usage: ${account.tokenUsage}"
+            if (account.weeklyRemainingPercent in 0..100) {
+                val resetPart = if (account.weeklyResetInfo.isNotBlank()) " • Reset ${account.weeklyResetInfo}" else ""
+                binding.tvWeeklyUsage.text = "Mingguan: sisa ${account.weeklyRemainingPercent}%$resetPart"
+                binding.pbWeekly.progress = account.weeklyRemainingPercent
             } else {
-                "Token Usage: buka akun untuk sinkron"
+                binding.tvWeeklyUsage.text = "Mingguan: tap ↻ untuk sinkron"
+                binding.pbWeekly.progress = 0
+            }
+
+            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
+                "Token tambahan: ${account.tokenUsage}"
+            } else {
+                "Token tambahan: tap ↻ untuk sinkron"
+            }
+            binding.pbExtraToken.progress = if (account.extraTokenRemainingPercent in 0..100) {
+                account.extraTokenRemainingPercent
+            } else {
+                0
             }
 
             binding.tvLastOpened.text = if (account.lastOpenedAt > 0L) {
@@ -148,10 +162,22 @@ class AccountAdapter(
             binding.tvLabel.text = account.label
             binding.tvEmail.text = account.email.ifBlank { "Slot #${account.slotIndex}" }
             binding.tvNotes.text = account.notes.ifBlank { "Sesi terisolasi siap" }
-            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
-                "Usage: ${account.tokenUsage}"
+            if (account.weeklyRemainingPercent in 0..100) {
+                binding.tvWeeklyUsage.text = "Mingguan: sisa ${account.weeklyRemainingPercent}%"
+                binding.pbWeekly.progress = account.weeklyRemainingPercent
             } else {
-                "Usage: -"
+                binding.tvWeeklyUsage.text = "Mingguan: -"
+                binding.pbWeekly.progress = 0
+            }
+            binding.tvTokenUsage.text = if (account.tokenUsage.isNotBlank()) {
+                "Token: ${account.tokenUsage}"
+            } else {
+                "Token: -"
+            }
+            binding.pbExtraToken.progress = if (account.extraTokenRemainingPercent in 0..100) {
+                account.extraTokenRemainingPercent
+            } else {
+                0
             }
 
             binding.btnOpen.setOnClickListener { onOpen(account) }

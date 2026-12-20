@@ -72,20 +72,15 @@ object MuseNotificationHelper {
         val senderLabel = "Akun ${account.slotIndex} • ${account.label}"
         val snippet = formatSnippet(body, title)
 
-        val sender = Person.Builder()
-            .setName(senderLabel)
-            .build()
-
-        val messagingStyle = NotificationCompat.MessagingStyle(sender)
-            .addMessage(snippet, System.currentTimeMillis(), sender)
-
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_action_chat)
             .setContentTitle(senderLabel)
             .setContentText(snippet)
-            .setStyle(messagingStyle)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(snippet))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(false)
+            .setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()

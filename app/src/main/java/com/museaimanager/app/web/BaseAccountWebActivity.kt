@@ -41,6 +41,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
     private var allAccounts: List<MuseAccount> = emptyList()
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var isInForeground: Boolean = false
+    private var shouldAutoSyncUsage: Boolean = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -88,6 +89,8 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
             ?: MuseAccount(slotIndex = fixedSlotIndex, label = "Akun $fixedSlotIndex")
         allAccounts = (intent.getSerializableExtra(WebSlotLauncher.EXTRA_ALL_ACCOUNTS) as? ArrayList<MuseAccount>)
             ?: listOf(currentAccount!!)
+        val forceSync = intent.getBooleanExtra(WebSlotLauncher.EXTRA_FORCE_TOKEN_SYNC, false)
+        shouldAutoSyncUsage = forceSync || (currentAccount?.weeklyRemainingPercent ?: -1) < 0
     }
 
     private fun setupToolbar() {
@@ -247,6 +250,11 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isInForeground = true
+        // Mark current latest message as seen so it never re-notifies later
+        binding.webView.evaluateJavascript(
+            "if (window.__museMarkSeen) window.__museMarkSeen();",
+            null
+        )
     }
 
     override fun onPause() {
@@ -261,110 +269,131 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
     }
 
     private fun injectNotificationBridge(view: WebView?) {
+        val autoSyncFlag = if (shouldAutoSyncUsage) "true" else "false"
+        shouldAutoSyncUsage = false
         val js = """
             (function() {
                 if (window.__museNotifHooked) return;
                 window.__museNotifHooked = true;
-                var lastSnippet = '';
+                var LAST_NOTIF_KEY = '__muse_last_notif_v2';
                 var lastMutatedText = '';
-                var lastTokenUsage = '';
+                var lastUsageSig = '';
+
+                function getLastNotified() {
+                    try { return localStorage.getItem(LAST_NOTIF_KEY) || ''; } catch (e) { return ''; }
+                }
+                function setLastNotified(val) {
+                    try { if (val) localStorage.setItem(LAST_NOTIF_KEY, val); } catch (e) {}
+                }
 
                 function cleanSnippet(text) {
                     return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
                 }
 
-                function reportUsageIfChanged(found) {
-                    var clean = String(found || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-                    if (!clean || clean === lastTokenUsage) return;
-                    lastTokenUsage = clean;
-                    if (window.MuseNotifBridge && window.MuseNotifBridge.reportTokenUsage) {
-                        window.MuseNotifBridge.reportTokenUsage(clean);
-                    }
-                }
+                function parseMuseUsageFromBody() {
+                    var fullText = String((document.body && document.body.innerText) || '').replace(/\s+/g, ' ');
+                    if (!fullText) return null;
+                    var weeklyRem = -1;
+                    var weeklyReset = '';
+                    var extraRemPct = -1;
+                    var extraTokenText = '';
 
-                function extractUsageFromText(txt) {
-                    if (!txt || txt.length > 140) return '';
-                    var p1 = /(\d[\d,\.]*\s*[kKmM]?\s*\/\s*\d[\d,\.]*\s*[kKmM]?(?:\s*(?:tokens?|credits?|kredit|kuota|usage))?)/i;
-                    var p2 = /((?:tokens?|credits?|kredit|kuota|usage|remaining|sisa|balance|saldo)\s*:?\s*\d[\d,\.]*\s*[kKmM]?(?:\s*\/\s*\d[\d,\.]*\s*[kKmM]?)?)/i;
-                    var p3 = /(\d[\d,\.]*\s*[kKmM]?\s*(?:tokens?|credits?|kredit|kuota|left|tersisa))/i;
-                    var hasKeyword = /(token|credit|kredit|kuota|usage|remaining|sisa|balance|saldo|limit|quota)/i.test(txt);
-                    if (hasKeyword) {
-                        var m1 = txt.match(p1);
-                        if (m1 && m1[1]) return m1[1];
+                    var freeMatch = fullText.match(/(?:Paket gratis|Free plan).*?(\d{1,3})\s*%\s*(?:digunakan|used)/i);
+                    if (freeMatch) {
+                        var usedPct = Math.max(0, Math.min(100, parseInt(freeMatch[1], 10)));
+                        weeklyRem = 100 - usedPct;
                     }
-                    var m2 = txt.match(p2);
-                    if (m2 && m2[1]) return m2[1];
-                    var m3 = txt.match(p3);
-                    if (m3 && m3[1]) return m3[1];
-                    return '';
-                }
-
-                function detectTokenUsage() {
-                    var nodes = document.querySelectorAll('div, span, p, small, strong, li, a, button');
-                    for (var i = 0; i < nodes.length; i++) {
-                        var el = nodes[i];
-                        var txt = String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                        if (txt.length < 3 || txt.length > 140) continue;
-                        var found = extractUsageFromText(txt);
-                        if (found) {
-                            reportUsageIfChanged(found);
-                            return;
+                    var resetMatch = fullText.match(/(?:diatur ulang pada|resets? on)\s+([0-9]{1,2}\s+[A-Za-z]+)/i);
+                    if (resetMatch) {
+                        weeklyReset = resetMatch[1].trim();
+                    }
+                    var extraMatch = fullText.match(/(?:Token tambahan|Extra tokens).*?(\d{1,3})\s*%\s*(?:digunakan|used)\s*\(([^)]+)\)/i);
+                    if (extraMatch) {
+                        var extraUsedPct = Math.max(0, Math.min(100, parseInt(extraMatch[1], 10)));
+                        extraRemPct = 100 - extraUsedPct;
+                        extraTokenText = extraMatch[2].trim();
+                    } else {
+                        var extraSimple = fullText.match(/(?:sisa|remaining)\s+([0-9.,]+\s*[kKmMbB]?\s*tokens?)/i);
+                        if (extraSimple) {
+                            extraTokenText = 'sisa ' + extraSimple[1].trim();
                         }
                     }
+
+                    if (weeklyRem >= 0 || extraTokenText) {
+                        return {
+                            weeklyRem: weeklyRem,
+                            weeklyReset: weeklyReset,
+                            extraRemPct: extraRemPct,
+                            extraTokenText: extraTokenText
+                        };
+                    }
+                    return null;
                 }
 
-                function extractUsageFromJsonObj(obj, depth) {
-                    if (!obj || typeof obj !== 'object' || depth > 4) return '';
-                    if (Array.isArray(obj)) {
-                        for (var i = 0; i < obj.length; i++) {
-                            var res = extractUsageFromJsonObj(obj[i], depth + 1);
-                            if (res) return res;
-                        }
-                        return '';
+                function sendUsageIfFound() {
+                    var parsed = parseMuseUsageFromBody();
+                    if (!parsed) return false;
+                    var sig = parsed.weeklyRem + '|' + parsed.weeklyReset + '|' + parsed.extraRemPct + '|' + parsed.extraTokenText;
+                    if (sig !== lastUsageSig && window.MuseNotifBridge && window.MuseNotifBridge.reportUsageDetail) {
+                        lastUsageSig = sig;
+                        window.MuseNotifBridge.reportUsageDetail(
+                            parsed.extraTokenText,
+                            parsed.weeklyRem,
+                            parsed.weeklyReset,
+                            parsed.extraRemPct
+                        );
                     }
-                    var rem = obj.remaining_tokens ?? obj.remainingTokens ?? obj.remaining_credits ?? obj.remainingCredits ?? obj.remaining ?? obj.balance ?? obj.credits ?? obj.tokens_left;
-                    var lim = obj.token_limit ?? obj.tokenLimit ?? obj.credit_limit ?? obj.creditLimit ?? obj.limit ?? obj.quota ?? obj.total_tokens ?? obj.totalTokens ?? obj.max_tokens;
-                    var used = obj.used_tokens ?? obj.usedTokens ?? obj.tokens_used ?? obj.token_usage ?? obj.usage;
-                    if (typeof rem === 'number' && typeof lim === 'number' && lim > 0) {
-                        return rem.toLocaleString() + ' / ' + lim.toLocaleString() + ' sisa';
-                    }
-                    if (typeof used === 'number' && typeof lim === 'number' && lim > 0) {
-                        return used.toLocaleString() + ' / ' + lim.toLocaleString();
-                    }
-                    if (typeof rem === 'number') {
-                        return rem.toLocaleString() + ' tersisa';
-                    }
-                    if (typeof used === 'number') {
-                        return used.toLocaleString() + ' terpakai';
-                    }
-                    var keys = Object.keys(obj);
-                    for (var k = 0; k < keys.length; k++) {
-                        var child = obj[keys[k]];
-                        if (child && typeof child === 'object') {
-                            var nested = extractUsageFromJsonObj(child, depth + 1);
-                            if (nested) return nested;
-                        }
-                    }
-                    return '';
+                    return true;
                 }
 
-                if (window.fetch && !window.__museFetchHooked) {
-                    window.__museFetchHooked = true;
-                    var origFetch = window.fetch;
-                    window.fetch = function() {
-                        return origFetch.apply(this, arguments).then(function(resp) {
-                            try {
-                                var ct = resp.headers && resp.headers.get ? (resp.headers.get('content-type') || '') : '';
-                                if (ct.indexOf('application/json') !== -1) {
-                                    resp.clone().json().then(function(data) {
-                                        var found = extractUsageFromJsonObj(data, 0);
-                                        if (found) reportUsageIfChanged(found);
-                                    }).catch(function() {});
+                function clickByText(regex) {
+                    var els = document.querySelectorAll('button, a, [role="button"], [role="menuitem"], div, span');
+                    for (var i = 0; i < els.length; i++) {
+                        var t = String(els[i].innerText || els[i].textContent || '').replace(/\s+/g, ' ').trim();
+                        if (t && t.length <= 32 && regex.test(t)) {
+                            els[i].click();
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+
+                function runAutoSyncUsage() {
+                    if (sendUsageIfFound()) return;
+                    // Try opening top-left menu (≡) -> Pengaturan/Settings -> Umum/General, read, then close
+                    var menuBtn = document.querySelector('button[aria-label*="menu" i], button[aria-label*="Menu" i], header button, nav button');
+                    if (!menuBtn) {
+                        var allBtns = document.querySelectorAll('button');
+                        for (var i = 0; i < allBtns.length; i++) {
+                            var rect = allBtns[i].getBoundingClientRect();
+                            if (rect.top < 120 && rect.left < 100 && rect.width > 0) {
+                                menuBtn = allBtns[i];
+                                break;
+                            }
+                        }
+                    }
+                    if (!menuBtn) return;
+                    menuBtn.click();
+                    setTimeout(function() {
+                        clickByText(/^(Pengaturan|Settings)$/i);
+                        setTimeout(function() {
+                            clickByText(/^(Umum|General)$/i);
+                            setTimeout(function() {
+                                sendUsageIfFound();
+                                // Close settings sheet back to chat
+                                var backBtns = document.querySelectorAll('button[aria-label*="close" i], button[aria-label*="tutup" i], button[aria-label*="back" i], button[aria-label*="kembali" i]');
+                                if (backBtns.length > 0) {
+                                    backBtns[0].click();
+                                    setTimeout(function() {
+                                        var b2 = document.querySelectorAll('button[aria-label*="close" i], button[aria-label*="tutup" i]');
+                                        if (b2.length > 0) b2[0].click();
+                                    }, 250);
+                                } else {
+                                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
                                 }
-                            } catch (e) {}
-                            return resp;
-                        });
-                    };
+                            }, 700);
+                        }, 550);
+                    }, 550);
                 }
 
                 function isUiChrome(el) {
@@ -382,10 +411,8 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                         '[class*="message"]',
                         '[class*="bubble"]',
                         '[class*="chat"] p',
-                        'main p',
                         'p',
-                        'div[dir="auto"]',
-                        'span[dir="auto"]'
+                        'div[dir="auto"]'
                     ];
                     var pageTitle = cleanSnippet(document.title);
                     for (var i = 0; i < selectors.length; i++) {
@@ -395,7 +422,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                                 var node = nodes[j];
                                 if (isUiChrome(node)) continue;
                                 var txt = cleanSnippet(node.innerText || node.textContent);
-                                if (txt.length >= 6 && txt !== pageTitle) {
+                                if (txt.length >= 10 && txt !== pageTitle) {
                                     return txt;
                                 }
                             }
@@ -407,25 +434,36 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                     return '';
                 }
 
-                function notifyWithSnippet(fallbackTitle) {
-                    var snippet = findLatestReplySnippet();
-                    if (snippet && snippet !== lastSnippet && window.MuseNotifBridge) {
-                        lastSnippet = snippet;
-                        window.MuseNotifBridge.notify(fallbackTitle || 'Muse.ai', snippet);
-                        return true;
+                window.__museMarkSeen = function() {
+                    var cur = findLatestReplySnippet();
+                    if (cur) setLastNotified(cur);
+                };
+
+                function notifyIfNewSnippet(fallbackTitle, explicitBody) {
+                    var snippet = cleanSnippet(explicitBody || findLatestReplySnippet());
+                    if (!snippet) return false;
+                    var prev = getLastNotified();
+                    if (snippet === prev) return false;
+                    setLastNotified(snippet);
+                    if (window.MuseNotifBridge) {
+                        window.MuseNotifBridge.notify(fallbackTitle || 'Muse', snippet);
                     }
-                    return false;
+                    return true;
                 }
 
-                // 1. Bridge standard Web Notification API to WhatsApp-style Android notification
+                // Mark initial content as seen so opening an old chat never re-notifies
+                setTimeout(window.__museMarkSeen, 1000);
+                if ($autoSyncFlag) {
+                    setTimeout(runAutoSyncUsage, 1800);
+                }
+
+                // 1. Bridge Web Notification API
                 var NativeNotif = function(title, options) {
                     var body = (options && options.body) ? cleanSnippet(options.body) : '';
                     if (!body || /^\(\d+\)/.test(body)) {
                         body = findLatestReplySnippet() || body;
                     }
-                    if (window.MuseNotifBridge && body) {
-                        window.MuseNotifBridge.notify(String(title || 'Muse.ai'), body);
-                    }
+                    if (body) notifyIfNewSnippet(String(title || 'Muse'), body);
                 };
                 NativeNotif.permission = 'granted';
                 NativeNotif.requestPermission = function(cb) {
@@ -434,7 +472,7 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                 };
                 window.Notification = NativeNotif;
 
-                // 2. Watch page title changes for unread/reply counters like "(1) ..."
+                // 2. Watch page title changes only when tab is in background
                 var lastTitle = document.title || '';
                 var titleEl = document.querySelector('title');
                 if (titleEl) {
@@ -442,23 +480,18 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                         var next = document.title || '';
                         if (next !== lastTitle) {
                             lastTitle = next;
-                            if (/^\(\d+\)|unread|reply|balasan|complete|done/i.test(next) && window.MuseNotifBridge) {
+                            if (document.hidden && /^\(\d+\)|unread|reply|balasan|complete|done/i.test(next)) {
                                 setTimeout(function() {
-                                    if (!notifyWithSnippet('Muse.ai')) {
-                                        setTimeout(function() {
-                                            if (!notifyWithSnippet('Muse.ai')) {
-                                                window.MuseNotifBridge.notify('Muse.ai', 'Ada pesan baru dari Muse');
-                                            }
-                                        }, 1000);
-                                    }
-                                }, 700);
+                                    notifyIfNewSnippet('Muse', '');
+                                }, 800);
+                            } else if (!document.hidden) {
+                                window.__museMarkSeen();
                             }
                         }
                     }).observe(titleEl, { childList: true, characterData: true, subtree: true });
                 }
 
-                // 3. Track newest mutated text node & notify when tab is in background
-                setTimeout(detectTokenUsage, 1800);
+                // 3. Observe DOM for Usage panel (even if user opens it manually) & background replies
                 var domTimer = null;
                 if (document.body) {
                     new MutationObserver(function(mutations) {
@@ -468,16 +501,20 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                             var el = (target && target.nodeType === 1) ? target : (target ? target.parentElement : null);
                             if (!el || isUiChrome(el)) continue;
                             var txt = cleanSnippet(el.innerText || el.textContent);
-                            if (txt.length >= 6 && txt !== pageTitle) {
+                            if (txt.length >= 10 && txt !== pageTitle) {
                                 lastMutatedText = txt;
                                 break;
                             }
                         }
-                        detectTokenUsage();
-                        if (!document.hidden) return;
+                        sendUsageIfFound();
+                        if (!document.hidden) {
+                            clearTimeout(domTimer);
+                            domTimer = setTimeout(window.__museMarkSeen, 800);
+                            return;
+                        }
                         clearTimeout(domTimer);
                         domTimer = setTimeout(function() {
-                            notifyWithSnippet('Muse.ai');
+                            notifyIfNewSnippet('Muse', '');
                         }, 1200);
                     }).observe(document.body, { childList: true, characterData: true, subtree: true });
                 }
@@ -500,15 +537,26 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun reportTokenUsage(usage: String) {
-            val cleaned = usage.trim().take(60)
-            if (cleaned.isBlank()) return
+        fun reportUsageDetail(
+            tokenUsage: String,
+            weeklyRemainingPercent: Int,
+            weeklyResetInfo: String,
+            extraRemainingPercent: Int
+        ) {
             val broadcastIntent = Intent(TokenUsageReceiver.ACTION_UPDATE_TOKEN_USAGE).apply {
                 setPackage(packageName)
                 putExtra(TokenUsageReceiver.EXTRA_SLOT_INDEX, fixedSlotIndex)
-                putExtra(TokenUsageReceiver.EXTRA_TOKEN_USAGE, cleaned)
+                putExtra(TokenUsageReceiver.EXTRA_TOKEN_USAGE, tokenUsage.trim().take(60))
+                putExtra(TokenUsageReceiver.EXTRA_WEEKLY_REMAINING_PERCENT, weeklyRemainingPercent)
+                putExtra(TokenUsageReceiver.EXTRA_WEEKLY_RESET_INFO, weeklyResetInfo.trim().take(30))
+                putExtra(TokenUsageReceiver.EXTRA_EXTRA_REMAINING_PERCENT, extraRemainingPercent)
             }
             sendBroadcast(broadcastIntent)
+        }
+
+        @JavascriptInterface
+        fun reportTokenUsage(usage: String) {
+            reportUsageDetail(usage, -1, "", -1)
         }
     }
 

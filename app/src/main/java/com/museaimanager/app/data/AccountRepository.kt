@@ -95,15 +95,25 @@ class AccountRepository(context: Context) {
         }
     }
 
-    fun updateTokenUsage(slotIndex: Int, tokenUsage: String) {
+    fun updateTokenUsage(
+        slotIndex: Int,
+        tokenUsage: String,
+        weeklyRemainingPercent: Int = -1,
+        weeklyResetInfo: String = "",
+        extraTokenRemainingPercent: Int = -1
+    ) {
         val cleaned = tokenUsage.trim()
-        if (cleaned.isBlank()) return
+        if (cleaned.isBlank() && weeklyRemainingPercent < 0) return
         val current = getAccounts().toMutableList()
         val idx = current.indexOfFirst { it.slotIndex == slotIndex }
         if (idx >= 0) {
-            current[idx] = current[idx].copy(
-                tokenUsage = cleaned,
-                tokenUpdatedAt = System.currentTimeMillis()
+            val prev = current[idx]
+            current[idx] = prev.copy(
+                tokenUsage = if (cleaned.isNotBlank()) cleaned else prev.tokenUsage,
+                tokenUpdatedAt = System.currentTimeMillis(),
+                weeklyRemainingPercent = if (weeklyRemainingPercent in 0..100) weeklyRemainingPercent else prev.weeklyRemainingPercent,
+                weeklyResetInfo = weeklyResetInfo.ifBlank { prev.weeklyResetInfo },
+                extraTokenRemainingPercent = if (extraTokenRemainingPercent in 0..100) extraTokenRemainingPercent else prev.extraTokenRemainingPercent
             )
             saveAccounts(current)
         }
