@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.museaimanager.app.MainActivity
 import com.museaimanager.app.data.MuseAccount
@@ -68,14 +69,22 @@ object MuseNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val displayTitle = "Akun ${account.slotIndex} (${account.label}): $title"
-        val displayBody = body.ifBlank { "Ada balasan baru di ${account.label}. Ketuk untuk langsung membuka." }
+        val senderLabel = "Akun ${account.slotIndex} • ${account.label}"
+        val snippet = formatSnippet(body, title)
+
+        val sender = Person.Builder()
+            .setName(senderLabel)
+            .build()
+
+        val messagingStyle = NotificationCompat.MessagingStyle(sender)
+            .addMessage(snippet, System.currentTimeMillis(), sender)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(displayTitle)
-            .setContentText(displayBody)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+            .setSmallIcon(android.R.drawable.sym_action_chat)
+            .setContentTitle(senderLabel)
+            .setContentText(snippet)
+            .setStyle(messagingStyle)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -83,6 +92,14 @@ object MuseNotificationHelper {
 
         val notifId = 1000 + account.slotIndex
         NotificationManagerCompat.from(context).notify(notifId, notification)
+    }
+
+    private fun formatSnippet(body: String, title: String): String {
+        val raw = body.ifBlank { title }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (raw.isBlank()) return "Ada balasan baru. Ketuk untuk membuka."
+        return if (raw.length > 140) raw.take(137) + "..." else raw
     }
 
     fun showAppUpdateNotification(context: Context, info: UpdateInfo) {

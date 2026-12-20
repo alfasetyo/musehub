@@ -258,8 +258,8 @@ class MainActivity : AppCompatActivity() {
             context = this,
             account = account,
             allAccounts = repository.getAccounts(),
-            title = "Balasan dari Muse.ai",
-            body = "Contoh notifikasi untuk Akun ${account.slotIndex}. Ketuk untuk langsung lompat ke akun ini."
+            title = "Muse.ai",
+            body = "Hai! Balasan dari Muse untuk Akun ${account.slotIndex} sudah siap dilihat..."
         )
         Toast.makeText(
             this,

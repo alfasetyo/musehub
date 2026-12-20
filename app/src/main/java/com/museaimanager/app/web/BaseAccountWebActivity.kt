@@ -261,12 +261,37 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
             (function() {
                 if (window.__museNotifHooked) return;
                 window.__museNotifHooked = true;
+                var lastSnippet = '';
 
-                // 1. Bridge standard Web Notification API to Android notification
+                function cleanSnippet(text) {
+                    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+                }
+
+                function findLatestReplySnippet() {
+                    var selectors = [
+                        '[data-message-author-role="assistant"]',
+                        '[class*="assistant"]',
+                        '[class*="reply"]',
+                        '[class*="response"]',
+                        '[class*="message"]'
+                    ];
+                    for (var i = 0; i < selectors.length; i++) {
+                        var nodes = document.querySelectorAll(selectors[i]);
+                        if (nodes && nodes.length > 0) {
+                            var lastNode = nodes[nodes.length - 1];
+                            var txt = cleanSnippet(lastNode.innerText || lastNode.textContent);
+                            if (txt.length >= 4) return txt;
+                        }
+                    }
+                    return '';
+                }
+
+                // 1. Bridge standard Web Notification API to WhatsApp-style Android notification
                 var NativeNotif = function(title, options) {
-                    var body = (options && options.body) ? String(options.body) : '';
+                    var body = (options && options.body) ? cleanSnippet(options.body) : '';
+                    if (!body) body = findLatestReplySnippet();
                     if (window.MuseNotifBridge) {
-                        window.MuseNotifBridge.notify(String(title || 'Balasan baru'), body);
+                        window.MuseNotifBridge.notify(String(title || 'Muse.ai'), body);
                     }
                 };
                 NativeNotif.permission = 'granted';
@@ -285,10 +310,27 @@ abstract class BaseAccountWebActivity : AppCompatActivity() {
                         if (next !== lastTitle) {
                             lastTitle = next;
                             if (/^\(\d+\)|unread|reply|balasan|complete|done/i.test(next) && window.MuseNotifBridge) {
-                                window.MuseNotifBridge.notify('Ada aktivitas baru', next);
+                                var snippet = findLatestReplySnippet() || cleanSnippet(next);
+                                window.MuseNotifBridge.notify('Muse.ai', snippet);
                             }
                         }
                     }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+                }
+
+                // 3. When tab is in background, watch for new reply messages in DOM
+                var domTimer = null;
+                if (document.body) {
+                    new MutationObserver(function() {
+                        if (!document.hidden) return;
+                        clearTimeout(domTimer);
+                        domTimer = setTimeout(function() {
+                            var snippet = findLatestReplySnippet();
+                            if (snippet && snippet !== lastSnippet && window.MuseNotifBridge) {
+                                lastSnippet = snippet;
+                                window.MuseNotifBridge.notify('Muse.ai', snippet);
+                            }
+                        }, 1200);
+                    }).observe(document.body, { childList: true, subtree: true });
                 }
             })();
         """.trimIndent()
